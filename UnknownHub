@@ -1,0 +1,528 @@
+if _G.UnknownHubLoaded then return end
+_G.UnknownHubLoaded = true
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- Marca que este player executou o script
+_G.ExecutedPlayers = _G.ExecutedPlayers or {}
+_G.ExecutedPlayers[LocalPlayer.UserId] = true
+
+-- Notify helper
+local function notify(text)
+    pcall(function()
+        game.StarterGui:SetCore("SendNotification", {
+            Title = "UnknownHub 🎩",
+            Text = text,
+            Duration = 4,
+        })
+    end)
+end
+
+notify("Bem Vindos ao UnknownHub 🎩")
+
+-- Função para encontrar jogador por nome parcial ou "me"
+local function getPlayer(name)
+    if not name then return nil end
+    name = name:lower()
+    if name == "me" then return LocalPlayer end
+    for _, plr in pairs(Players:GetPlayers()) do
+        if plr.Name:lower():sub(1, #name) == name then
+            return plr
+        end
+    end
+    return nil
+end
+
+-- Checa se o player executou o script (pra comandos restritos)
+local function hasScript(plr)
+    return plr and _G.ExecutedPlayers[plr.UserId]
+end
+
+-- Humanoid helper
+local function getHumanoid(plr)
+    if plr and plr.Character then
+        return plr.Character:FindFirstChildOfClass("Humanoid")
+    end
+    return nil
+end
+
+local function getRoot(plr)
+    if plr and plr.Character then
+        return plr.Character:FindFirstChild("HumanoidRootPart")
+    end
+    return nil
+end
+
+-- Freeze tracking
+local freezeParts = {}
+local jailParts = {}
+local jailConns = {}
+local trollConns = {}
+local invisiblePlayers = {}
+
+-- Kill
+local function kill(plr)
+    local hum = getHumanoid(plr)
+    if hum then
+        hum.Health = 0
+        notify("Kill: " .. plr.Name)
+    else
+        notify("Kill falhou: Humanoid não encontrado")
+    end
+end
+
+-- Kick
+local function kick(plr)
+    if plr and plr ~= LocalPlayer then
+        plr:Kick("Kickado pelo UnknownHub")
+    else
+        notify("Kick falhou")
+    end
+end
+
+-- Jail
+local function jail(plr)
+    if not plr or not plr.Character then notify("Jogador inválido") return end
+    if jailParts[plr] then
+        -- Unjail
+        if jailParts[plr] then jailParts[plr]:Destroy() end
+        jailParts[plr] = nil
+        if jailConns[plr] then jailConns[plr]:Disconnect() jailConns[plr] = nil end
+        notify(plr.Name .. " liberado da jail")
+        return
+    end
+
+    local root = getRoot(plr)
+    if not root then notify("RootPart não encontrado") return end
+
+    local cage = Instance.new("Part")
+    cage.Size = Vector3.new(6, 7, 6)
+    cage.Anchored = true
+    cage.CanCollide = true
+    cage.Transparency = 0.5
+    cage.BrickColor = BrickColor.new("Really red")
+    cage.Material = Enum.Material.Neon
+    cage.CFrame = root.CFrame
+    cage.Name = "UnknownHubJailCage_"..plr.Name
+    cage.Parent = workspace
+
+    jailParts[plr] = cage
+
+    jailConns[plr] = RunService.Heartbeat:Connect(function()
+        if plr.Character and getRoot(plr) then
+            getRoot(plr).CFrame = cage.CFrame * CFrame.new(0, 0, 0)
+        else
+            if jailParts[plr] then jailParts[plr]:Destroy() jailParts[plr] = nil end
+            if jailConns[plr] then jailConns[plr]:Disconnect() jailConns[plr] = nil end
+        end
+    end)
+
+    notify(plr.Name .. " preso na jail")
+end
+
+-- Unjail
+local function unjail(plr)
+    if jailParts[plr] then
+        jailParts[plr]:Destroy()
+        jailParts[plr] = nil
+    end
+    if jailConns[plr] then
+        jailConns[plr]:Disconnect()
+        jailConns[plr] = nil
+    end
+    notify(plr.Name .. " liberado da jail")
+end
+
+-- Freeze
+local function freeze(plr)
+    if not plr or not plr.Character then notify("Jogador inválido") return end
+
+    if freezeParts[plr] then
+        -- descongelar
+        for _, part in pairs(plr.Character:GetChildren()) do
+            if part:IsA("BasePart") then
+                part.Anchored = false
+            end
+        end
+        freezeParts[plr] = nil
+        notify(plr.Name .. " descongelado")
+        return
+    end
+
+    for _, part in pairs(plr.Character:GetChildren()) do
+        if part:IsA("BasePart") then
+            part.Anchored = true
+        end
+    end
+    freezeParts[plr] = true
+    notify(plr.Name .. " congelado")
+end
+
+-- Teleport
+local function tp(plr)
+    local root = getRoot(plr)
+    if root and LocalPlayer.Character and getRoot(LocalPlayer) then
+        getRoot(LocalPlayer).CFrame = root.CFrame * CFrame.new(0, 3, 0)
+        notify("Teleportado para " .. plr.Name)
+    else
+        notify("TP falhou")
+    end
+end
+
+-- Bring
+local function bring(plr)
+    local root = getRoot(LocalPlayer)
+    local targetRoot = getRoot(plr)
+    if root and targetRoot then
+        targetRoot.CFrame = root.CFrame * CFrame.new(0, 3, 0)
+        notify(plr.Name .. " trazido até você")
+    else
+        notify("Bring falhou")
+    end
+end
+
+-- View / Unview (funcionam pra todos)
+local currentView = nil
+local function view(plr)
+    if plr and plr.Character and plr.Character:FindFirstChildOfClass("Humanoid") then
+        currentView = Camera.CameraSubject
+        Camera.CameraSubject = plr.Character.Humanoid
+        notify("Visualizando " .. plr.Name)
+    else
+        notify("View falhou")
+    end
+end
+
+local function unview()
+    if currentView then
+        Camera.CameraSubject = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") or nil
+        currentView = nil
+        notify("Visualização cancelada")
+    else
+        notify("Não está visualizando ninguém")
+    end
+end
+
+-- Noclip (funciona pra todos)
+local noclipOn = false
+local noclipConn = nil
+local function noclip(toggle)
+    noclipOn = toggle
+    if noclipOn then
+        noclipConn = RunService.Stepped:Connect(function()
+            if LocalPlayer.Character then
+                for _, part in pairs(LocalPlayer.Character:GetChildren()) do
+                    if part:IsA("BasePart") then
+                        part.CanCollide = false
+                    end
+                end
+            end
+        end)
+        notify("Noclip ativado")
+    else
+        if noclipConn then
+            noclipConn:Disconnect()
+            noclipConn = nil
+        end
+        if LocalPlayer.Character then
+            for _, part in pairs(LocalPlayer.Character:GetChildren()) do
+                if part:IsA("BasePart") then
+                    part.CanCollide = true
+                end
+            end
+        end
+        notify("Noclip desativado")
+    end
+end
+
+-- Speed (funciona pra todos)
+local function speed(val, plr)
+    val = tonumber(val) or 16
+    local target = plr or LocalPlayer
+    local hum = getHumanoid(target)
+    if hum then
+        hum.WalkSpeed = val
+        notify("Velocidade de " .. target.Name .. " ajustada para " .. val)
+    else
+        notify("Speed falhou")
+    end
+end
+
+-- God mode (infinita vida)
+local godMode = false
+local godConn
+local function god(toggle)
+    godMode = toggle
+    local hum = getHumanoid(LocalPlayer)
+    if godMode and hum then
+        godConn = hum.HealthChanged:Connect(function()
+            if hum.Health < hum.MaxHealth then
+                hum.Health = hum.MaxHealth
+            end
+        end)
+        notify("Modo Deus ativado")
+    else
+        if godConn then
+            godConn:Disconnect()
+            godConn = nil
+        end
+        notify("Modo Deus desativado")
+    end
+end
+
+-- Fly
+local flying = false
+local flySpeed = 50
+local bodyVelocity
+local bodyGyro
+
+local function startFly()
+    if flying then return end
+    if not LocalPlayer.Character or not getRoot(LocalPlayer) then return end
+    flying = true
+    local root = getRoot(LocalPlayer)
+    bodyVelocity = Instance.new("BodyVelocity")
+    bodyVelocity.Velocity = Vector3.new(0,0,0)
+    bodyVelocity.MaxForce = Vector3.new(1e5,1e5,1e5)
+    bodyVelocity.Parent = root
+
+    bodyGyro = Instance.new("BodyGyro")
+    bodyGyro.MaxTorque = Vector3.new(1e5,1e5,1e5)
+    bodyGyro.P = 10000
+    bodyGyro.Parent = root
+
+    notify("Fly ativado")
+end
+
+local function stopFly()
+    flying = false
+    if bodyVelocity then bodyVelocity:Destroy() bodyVelocity = nil end
+    if bodyGyro then bodyGyro:Destroy() bodyGyro = nil end
+    notify("Fly desativado")
+end
+
+local function flyControl()
+    if not flying or not bodyVelocity or not bodyGyro then return end
+    local root = getRoot(LocalPlayer)
+    if not root then return end
+
+    local moveDirection = Vector3.new(0,0,0)
+    if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+        moveDirection = moveDirection + (Camera.CFrame.LookVector)
+    end
+    if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+        moveDirection = moveDirection - (Camera.CFrame.LookVector)
+    end
+    if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+        moveDirection = moveDirection - (Camera.CFrame.RightVector)
+    end
+    if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+        moveDirection = moveDirection + (Camera.CFrame.RightVector)
+    end
+    if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+        moveDirection = moveDirection + Vector3.new(0,1,0)
+    end
+    if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+        moveDirection = moveDirection - Vector3.new(0,1,0)
+    end
+
+    if moveDirection.Magnitude > 0 then
+        moveDirection = moveDirection.Unit * flySpeed
+    else
+        moveDirection = Vector3.new(0,0,0)
+    end
+
+    bodyVelocity.Velocity = moveDirection
+    bodyGyro.CFrame = Camera.CFrame
+end
+
+RunService.Heartbeat:Connect(flyControl)
+
+local function toggleFly()
+    if flying then
+        stopFly()
+    else
+        startFly()
+    end
+end
+
+-- Slap (empurrar jogador)
+local function slap(plr)
+    local root = getRoot(plr)
+    if root then
+        root.Velocity = Vector3.new(0, 100, 0)
+        notify(plr.Name .. " tomou um tapa!")
+    else
+        notify("Slap falhou")
+    end
+end
+
+-- Explode
+local function explode(plr)
+    local root = getRoot(plr)
+    if root then
+        local explosion = Instance.new("Explosion")
+        explosion.Position = root.Position
+        explosion.BlastRadius = 15
+        explosion.BlastPressure = 500000
+        explosion.Parent = workspace
+        notify(plr.Name .. " explodiu!")
+    else
+        notify("Explode falhou")
+    end
+end
+
+-- Burn (queimar por 5 segundos)
+local function burn(plr)
+    local root = getRoot(plr)
+    if root then
+        local fire = Instance.new("Fire")
+        fire.Size = 15
+        fire.Heat = 50
+        fire.Parent = root
+        notify(plr.Name .. " está queimando!")
+        delay(5, function()
+            if fire and fire.Parent then fire:Destroy() end
+        end)
+    else
+        notify("Burn falhou")
+    end
+end
+
+-- Rasengan (efeito anime na mão direita)
+local function rasengan(plr)
+    if not plr or not plr.Character then notify("Jogador inválido") return end
+    local hand = plr.Character:FindFirstChild("RightHand") or plr.Character:FindFirstChild("Right Arm")
+    if not hand then notify("Mão direita não encontrada") return end
+
+    local sphere = Instance.new("Part")
+    sphere.Shape = Enum.PartType.Ball
+    sphere.Material = Enum.Material.Neon
+    sphere.BrickColor = BrickColor.new("Bright blue")
+    sphere.Size = Vector3.new(2, 2, 2)
+    sphere.Anchored = false
+    sphere.CanCollide = false
+    sphere.Parent = plr.Character
+
+    local weld = Instance.new("WeldConstraint")
+    weld.Part0 = sphere
+    weld.Part1 = hand
+    weld.Parent = sphere
+
+    local rotation = 0
+    local connection
+    connection = RunService.Heartbeat:Connect(function(delta)
+        if sphere and sphere.Parent then
+            rotation = rotation + delta * 10
+            sphere.CFrame = sphere.CFrame * CFrame.Angles(0, math.rad(30), 0)
+        else
+            if connection then connection:Disconnect() end
+        end
+    end)
+
+    delay(10, function()
+        if sphere then sphere:Destroy() end
+        if connection then connection:Disconnect() end
+    end)
+
+    notify(plr.Name .. " recebeu Rasengan!")
+end
+
+-- Domain (teleporta o alvo para o céu)
+local function domain(plr)
+    local root = getRoot(plr)
+    if root then
+        root.CFrame = CFrame.new(0, 1000, 0)
+        notify(plr.Name .. " enviado para o Domain!")
+    else
+        notify("Domain falhou")
+    end
+end
+
+-- Troll (gira o personagem)
+local function troll(plr)
+    local root = getRoot(plr)
+    if not root then notify("Jogador inválido") return end
+
+    if trollConns[plr] then
+        trollConns[plr]:Disconnect()
+        trollConns[plr] = nil
+        notify(plr.Name .. " não está mais sendo trollado")
+        return
+    end
+
+    trollConns[plr] = RunService.Heartbeat:Connect(function()
+        if root then
+            root.CFrame = root.CFrame * CFrame.Angles(0, math.rad(10), 0)
+        else
+            if trollConns[plr] then trollConns[plr]:Disconnect() trollConns[plr] = nil end
+        end
+    end)
+    notify(plr.Name .. " está sendo trollado")
+end
+
+-- Heal
+local function heal(plr)
+    local hum = getHumanoid(plr)
+    if hum then
+        hum.Health = hum.MaxHealth
+        notify(plr.Name .. " curado(a)")
+    else
+        notify("Heal falhou")
+    end
+end
+
+-- Invisible
+local function invisible(plr)
+    if not plr or not plr.Character then notify("Jogador inválido") return end
+    if invisiblePlayers[plr] then
+        for _, part in pairs(plr.Character:GetChildren()) do
+            if part:IsA("BasePart") then
+                part.Transparency = 0
+                if part:FindFirstChildOfClass("Decal") then
+                    for _, decal in pairs(part:GetChildren()) do
+                        if decal:IsA("Decal") then decal.Transparency = 0 end
+                    end
+                end
+            end
+        end
+        invisiblePlayers[plr] = nil
+        notify(plr.Name .. " agora está visível")
+    else
+        for _, part in pairs(plr.Character:GetChildren()) do
+            if part:IsA("BasePart") then
+                part.Transparency = 1
+                if part:FindFirstChildOfClass("Decal") then
+                    for _, decal in pairs(part:GetChildren()) do
+                        if decal:IsA("Decal") then decal.Transparency = 1 end
+                    end
+                end
+            end
+        end
+        invisiblePlayers[plr] = true
+        notify(plr.Name .. " agora está invisível")
+    end
+end
+
+-- Explode All (explode todos jogadores)
+local function explodeAll()
+    for _, plr in pairs(Players:GetPlayers()) do
+        if hasScript(plr) and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+            local explosion = Instance.new("Explosion")
+            explosion.Position = plr.Character.HumanoidRootPart.Position
+            explosion.BlastRadius = 15
+            explosion.BlastPressure = 500000
+            explosion.Parent = workspace
+        end
+    end
+    notify("Todos explodiram!")
+end
+
+-- Crash (tenta travar o personagem)
+local function crash(plr)
+    if not plr or not plr.Character then notify("Jogador inválido") return end
+    local root = getRoot(plr)
